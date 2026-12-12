@@ -2193,7 +2193,54 @@ bool PlayerbotFactory::CanEquipItem(ItemTemplate const* proto)
     if (requiredLevel > level)
         return false;
 
+    if (IsOtherClassSetItem(proto, bot->getClass()))
+        return false;
+
     return true;
+}
+
+bool PlayerbotFactory::IsOtherClassSetItem(ItemTemplate const* proto, uint8 playerClass)
+{
+    if (!proto || !proto->ItemSet || playerClass == 0 || playerClass >= MAX_CLASSES)
+        return false;
+
+    // itemset -> allowed class mask. A set is a class set when one of its pieces is limited to classes
+    // (Naxx T3: the rings carry the class, the armour pieces are open to all), or when it is a vanilla dungeon
+    // set whose pieces carry no class at all.
+    static std::unordered_map<uint32, uint32> const setClassMask = []()
+    {
+        std::unordered_map<uint32, uint32> masks;
+        uint32 const allClasses = CLASSMASK_ALL_PLAYABLE;
+        for (auto const& [id, item] : *sObjectMgr->GetItemTemplateStore())
+        {
+            if (!item.ItemSet)
+                continue;
+            uint32 const allowed = uint32(item.AllowableClass) & allClasses;
+            if (allowed == 0 || allowed == allClasses)
+                continue;
+            masks[item.ItemSet] |= allowed;
+        }
+
+        auto const cls = [](uint8 c) { return uint32(1) << (c - 1); };
+        // Dungeon Set 1 (181-189) and Dungeon Set 2 (511-519)
+        std::pair<uint32, uint8> const dungeonSets[] = {
+            {181, CLASS_MAGE},   {182, CLASS_PRIEST},  {183, CLASS_WARLOCK}, {184, CLASS_ROGUE},  {185, CLASS_DRUID},
+            {186, CLASS_HUNTER}, {187, CLASS_SHAMAN},  {188, CLASS_PALADIN}, {189, CLASS_WARRIOR},
+            {511, CLASS_WARRIOR}, {512, CLASS_ROGUE},  {513, CLASS_DRUID},   {514, CLASS_PRIEST}, {515, CLASS_HUNTER},
+            {516, CLASS_PALADIN}, {517, CLASS_MAGE},   {518, CLASS_WARLOCK}, {519, CLASS_SHAMAN},
+        };
+        for (auto const& [set, c] : dungeonSets)
+            masks[set] = cls(c);
+
+        LOG_INFO("playerbots", "Class item sets for bot gear: {}", masks.size());
+        return masks;
+    }();
+
+    auto const it = setClassMask.find(proto->ItemSet);
+    if (it == setClassMask.end())
+        return false;
+
+    return (it->second & (uint32(1) << (playerClass - 1))) == 0;
 }
 
 void Shuffle(std::vector<uint32>& items)
@@ -2558,6 +2605,9 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
                         if (proto->Quality != uint32(desiredQuality))
                             continue;
 
+                        if (IsOtherClassSetItem(proto, bot->getClass()))
+                            continue;
+
                         if (proto->Class == ITEM_CLASS_ARMOR &&
                             (slot == EQUIPMENT_SLOT_HEAD || slot == EQUIPMENT_SLOT_SHOULDERS ||
                              slot == EQUIPMENT_SLOT_CHEST || slot == EQUIPMENT_SLOT_WAIST ||
@@ -2580,7 +2630,11 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
                     }
                 }
             }
-        } while (items[slot].size() < 25 && nextSearchStep());
+            // Trovich: with an epic (or better) top quality always add the rare tier too and let the stat weights
+            // choose. Stopping at 25 epics gave level 61-69 bots vanilla raid epics (Naxx / AQ, ilvl 80-92: every
+            // epic they can wear there) while the Outland dungeon blues (ilvl 103-115) were never looked at.
+        } while ((items[slot].size() < 25 || (desiredQuality == topQuality && topQuality >= ITEM_QUALITY_EPIC)) &&
+                 nextSearchStep());
 
         std::vector<std::pair<uint32, int32>>& ids = items[slot];
         if (ids.empty())

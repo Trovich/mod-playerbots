@@ -242,6 +242,10 @@ ItemUsage ItemUsageValue::QueryItemUsageForEquip(ItemTemplate const* itemProto, 
     if (itemProto->InventoryType == INVTYPE_NON_EQUIP)
         return ITEM_USAGE_NONE;
 
+    // Trovich: no other class's tier / dungeon set pieces (Naxx T3 armour is open to every class)
+    if (PlayerbotFactory::IsOtherClassSetItem(itemProto, bot->getClass()))
+        return ITEM_USAGE_NONE;
+
     Item* pItem = Item::CreateItem(itemProto->ItemId, 1, bot);
     if (!pItem)
         return ITEM_USAGE_NONE;

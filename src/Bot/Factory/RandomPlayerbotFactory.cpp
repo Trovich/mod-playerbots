@@ -772,6 +772,10 @@ void RandomPlayerbotFactory::CreateRandomBots()
             if (!((1 << (cls - 1)) & CLASSMASK_ALL_PLAYABLE) || !sChrClassesStore.LookupEntry(cls))
                 continue;
 
+            // the High Elf classes (Spellbreaker 10, Ranger 12) have no bot AI
+            if (cls == CLASS_SPELLBREAKER || cls == CLASS_RANGER)
+                continue;
+
             // skip disabled with config classes
             if ((1 << (cls - 1)) & sWorld->getIntConfig(CONFIG_CHARACTER_CREATING_DISABLED_CLASSMASK))
                 continue;

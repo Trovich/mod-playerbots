@@ -81,6 +81,9 @@ public:
     void InitPet();
     void InitAmmo();
     static uint32 CalcMixedGearScore(uint32 gs, uint32 quality);
+    // Trovich: true when the item belongs to another class's tier / dungeon set although its own AllowableClass is
+    // open (Naxx T3, vanilla D1 / D2). Keeps bots out of other classes' sets.
+    static bool IsOtherClassSetItem(ItemTemplate const* proto, uint8 playerClass);
     static void DestroyEquippedGear(Player* bot);
     static void AutoGear(Player* bot, uint32 itemQuality, uint32 ilvl, bool incremental, bool secondChance = false,
                         bool applyFinishers = true);
